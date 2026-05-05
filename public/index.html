@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>极简视频流播放器</title>
+    <!-- Plyr CSS -->
+    <link rel="stylesheet" href="/plyr/plyr.css" />
+    <style>
+      :root {
+        --primary-color: #00b3ff;
+        --bg-color: #0f172a;
+        --text-color: #f8fafc;
+      }
+
+      body {
+        margin: 0;
+        padding: 0;
+        font-family:
+          "Inter",
+          -apple-system,
+          BlinkMacSystemFont,
+          sans-serif;
+        background-color: var(--bg-color);
+        color: var(--text-color);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+      }
+
+      .container {
+        width: 90%;
+        max-width: 900px;
+        background: rgba(30, 41, 59, 0.7);
+        padding: 2rem;
+        border-radius: 1.5rem;
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+      }
+
+      h1 {
+        font-size: 2rem;
+        margin-bottom: 1.5rem;
+        text-align: center;
+        background: linear-gradient(to right, #00b3ff, #00ff88);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        font-weight: 800;
+      }
+
+      .video-wrapper {
+        border-radius: 1rem;
+        overflow: hidden;
+        box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+      }
+
+      .info {
+        margin-top: 1.5rem;
+        text-align: center;
+        color: #94a3b8;
+        font-size: 0.9rem;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>Antigravity Stream</h1>
+
+      <div class="video-wrapper">
+        <video id="player" playsinline controls>
+          您的浏览器不支持 HTML5 视频。
+        </video>
+      </div>
+
+      <!-- 错误提示条 -->
+      <div
+        id="error-banner"
+        style="
+          display: none;
+          margin-top: 1rem;
+          padding: 0.8rem;
+          background: rgba(239, 68, 68, 0.2);
+          border: 1px solid rgba(239, 68, 68, 0.4);
+          border-radius: 0.8rem;
+          color: #fca5a5;
+          font-size: 0.9rem;
+          text-align: center;
+        "
+      >
+        ⚠️ <span id="error-message">视频未找到</span>
+      </div>
+
+      <div class="info">
+        正在播放: <code id="video-filename">加载中...</code>
+      </div>
+
+      <div
+        id="video-list-container"
+        style="
+          margin-top: 2rem;
+          border-top: 1px solid rgba(255, 255, 255, 0.1);
+          padding-top: 1rem;
+        "
+      >
+        <h3 style="font-size: 1rem; color: #94a3b8; margin-bottom: 1rem">
+          可用视频列表:
+        </h3>
+      </div>
+    </div>
+
+    <!-- Plyr JS -->
+    <script src="/plyr/plyr.js"></script>
+    <script>
+      // 初始化播放器
+      const player = new Plyr("#player", {
+        // ... (保持之前的 i18n 配置)
+        tooltips: { controls: true, seek: true },
+        speed: { selected: 1, options: [0.5, 0.75, 1, 1.25, 1.5, 2] },
+        blankVideo: "/plyr/blank.mp4",
+        iconUrl: "/plyr/plyr.svg",
+        i18n: {
+          restart: "重播",
+          rewind: "后退 {seektime}s",
+          play: "播放",
+          pause: "暂停",
+          fastForward: "前进 {seektime}s",
+          seek: "查找",
+          seekLabel: "{currentTime} / {duration}",
+          played: "已播放",
+          buffered: "已缓冲",
+          currentTime: "当前时间",
+          duration: "时长",
+          volume: "音量",
+          mute: "静音",
+          unmute: "取消静音",
+          enableCaptions: "启用字幕",
+          disableCaptions: "禁用字幕",
+          download: "下载",
+          enterFullscreen: "全屏",
+          exitFullscreen: "退出全屏",
+          frameTitle: "{title} 播放器",
+          captions: "字幕",
+          settings: "设置",
+          pip: "画中画",
+          menuBack: "返回上级菜单",
+          speed: "速度",
+          normal: "正常",
+          quality: "画质",
+          loop: "循环",
+          start: "开始",
+          end: "结束",
+          all: "全部",
+          reset: "重置",
+          disabled: "已禁用",
+          enabled: "已启用",
+          advertisement: "广告",
+          qualityBadge: {
+            2160: "4K",
+            1440: "HD",
+            1080: "HD",
+            720: "HD",
+            576: "SD",
+            480: "SD",
+          },
+        },
+      });
+
+      // 动态加载逻辑
+      async function loadVideo() {
+        const urlParams = new URLSearchParams(window.location.search);
+        let videoName = urlParams.get("v") || "sample.mp4";
+        let videoSource = `/api/video/${videoName}`;
+
+        // 1. 预检：检查资源是否存在
+        try {
+          const response = await fetch(videoSource, { method: "HEAD" });
+          if (!response.ok) {
+            throw new Error("视频资源不存在");
+          }
+        } catch (err) {
+          console.error("捕获到加载错误:", err.message);
+
+          // 显示提示条
+          const errorBanner = document.getElementById("error-banner");
+          const errorMessage = document.getElementById("error-message");
+          errorBanner.style.display = "block";
+          errorMessage.textContent = `抱歉，视频不见啦！`;
+        }
+
+        // 根据后缀判断 MIME 类型
+        const ext = videoName.split(".").pop().toLowerCase();
+        const mimeMap = {
+          mp4: "video/mp4",
+          webm: "video/webm",
+          ogg: "video/ogg",
+          mov: "video/quicktime",
+          m4v: "video/mp4",
+        };
+        const type = mimeMap[ext] || "video/mp4";
+
+        // 更新 Plyr 数据源
+        player.source = {
+          type: "video",
+          sources: [
+            {
+              src: videoSource,
+              type: type,
+            },
+          ],
+        };
+
+        // 更新界面提示
+        document.getElementById("video-filename").textContent = videoName;
+      }
+
+      // 页面加载时执行
+      window.addEventListener("DOMContentLoaded", () => {
+        loadVideo();
+      });
+
+      // 暴露到 window 方便调试
+      window.player = player;
+    </script>
+  </body>
+</html>
